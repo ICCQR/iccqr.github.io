@@ -231,6 +231,68 @@
     $('decodeView').hidden = true; $('makerView').hidden = false;
     if (!M.p) initMaker(); else render();
   }
+  // ---------- theme ----------
+  const prefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  function applyTheme(t) {
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    else delete document.documentElement.dataset.theme;
+    const isDark = t ? t === 'dark' : prefersDark();
+    $('themeBtn').textContent = isDark ? 'Light' : 'Dark';
+    $('themeBtn').setAttribute('aria-pressed', String(isDark));
+  }
+  applyTheme(store.get('iccqr.theme'));
+  $('themeBtn').addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme;
+    const next = (cur ? cur === 'dark' : prefersDark()) ? 'light' : 'dark';
+    store.set('iccqr.theme', next);
+    applyTheme(next);
+  });
+
+  // ---------- webcam scan (progressive enhancement via BarcodeDetector) ----------
+  (async () => {
+    if (typeof BarcodeDetector !== 'function' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    try {
+      const fmts = await BarcodeDetector.getSupportedFormats();
+      if (!fmts.includes('qr_code')) return;
+    } catch (e) { return; }
+    const dlg = $('scanDialog'), video = $('scanVideo'), status = $('scanStatus');
+    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    let stream = null, raf = 0, last = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf); raf = 0;
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      video.srcObject = null;
+    };
+    const tick = async ts => {
+      if (!stream) return;
+      if (ts - last >= 100 && video.readyState >= 2) {
+        last = ts;
+        try {
+          for (const code of await detector.detect(video)) {
+            const payload = ICCQR.payloadOf(code.rawValue);
+            if (payload) { stop(); dlg.close(); location.hash = '#' + payload; return; }
+          }
+        } catch (e) { /* keep scanning */ }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    $('scanBtn').hidden = false;
+    $('scanBtn').addEventListener('click', async () => {
+      status.textContent = 'Point the camera at a calibration marker.';
+      dlg.showModal();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream;
+        await video.play();
+        raf = requestAnimationFrame(tick);
+      } catch (e) {
+        status.textContent = 'Could not access the camera. Check browser permissions and try again.';
+      }
+    });
+    $('scanClose').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('close', stop);
+  })();
+
   $('toMaker').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); boot(); });
   window.addEventListener('hashchange', boot);
   boot();

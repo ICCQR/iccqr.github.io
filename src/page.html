@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ICCQR Calibration Markers</title>
 <meta name="description" content="Turn a display's ICC profile into a printable QR calibration marker, and scan it later to get the .icc back.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ICCQR Calibration Markers">
+<meta property="og:description" content="Turn a display's ICC profile into a printable QR calibration marker, and scan it later to get the .icc back.">
+<meta property="og:url" content="https://iccqr.github.io/">
+<meta name="twitter:card" content="summary">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,/*ICON:favicon-32.png*/">
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,/*ICON:apple-touch-icon-180.png*/">
 <style>
@@ -49,6 +54,14 @@ h2 { font-weight: 600; font-stretch: 112%; font-size: 1.05rem; }
 .label { font: 600 0.72rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 header { display: grid; gap: 4px; }
+.head-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
+.head-tools { display: flex; gap: 8px; align-items: center; }
+.tool-btn { font: 500 0.8rem/1 var(--font-mono); padding: 6px 10px; color: var(--muted); }
+main { display: grid; gap: 28px; min-width: 0; }
+.scan-dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; max-width: min(440px, calc(100vw - 32px)); width: 100%; }
+.scan-dialog::backdrop { background: rgba(0,0,0,.55); }
+.scan-dialog video { width: 100%; border-radius: 4px; background: #000; display: block; aspect-ratio: 4 / 3; object-fit: cover; }
+.scan-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 
 .notice { background: var(--warn-bg); color: var(--warn-ink); border-radius: var(--r); padding: 12px 14px; font-size: 0.92rem; }
 .notice strong { font-weight: 600; }
@@ -151,8 +164,8 @@ footer a { color: inherit; }
   @page { margin: 10mm; }
   body { background: #fff !important; padding: 0 !important; }
   .wrap { max-width: none; padding: 0; display: block; }
-  header, #decodeView, #decodeError, #hostNote, #form, .readout, .actions, #details, footer { display: none !important; }
-  #makerView, .bench, .sheet, .paper { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; min-height: 0 !important; overflow: visible !important; }
+  header, #decodeView, #decodeError, #hostNote, #form, .readout, .actions, #details, footer, #scanDialog { display: none !important; }
+  main, #makerView, .bench, .sheet, .paper { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; min-height: 0 !important; overflow: visible !important; }
   .paper .marker { width: auto !important; filter: none !important; }
   .paper .marker svg { width: auto !important; height: auto !important; }
 }
@@ -161,10 +174,17 @@ footer a { color: inherit; }
 <body>
 <div class="wrap">
   <header>
-    <h1>ICC<span>QR</span> calibration markers</h1>
+    <div class="head-row">
+      <h1>ICC<span>QR</span> calibration markers</h1>
+      <div class="head-tools">
+        <button type="button" class="tool-btn" id="scanBtn" hidden>Scan marker</button>
+        <button type="button" class="tool-btn" id="themeBtn" aria-label="Toggle color theme">Theme</button>
+      </div>
+    </div>
     <p class="lede" id="lede">Drop in your display's ICC profile to get a printable QR calibration marker. Attach it to the screen it belongs to. Scanning it opens this page with the calibration inside the link, ready to save as an <span class="mono">.icc</span> file.</p>
   </header>
 
+  <main>
   <!-- ===== decode view ===== -->
   <section id="decodeView" hidden>
     <div class="panel">
@@ -181,7 +201,7 @@ footer a { color: inherit; }
         </div>
       </div>
       <div class="howto" id="howto">
-        <p>Install it on the computer this display is attached to.</p>
+        <p>Install it on the computer this display is attached to. Scanned on a phone? Tap <strong>Share file…</strong> to AirDrop or send it to your computer, or copy the link and open it there.</p>
         <ul>
           <li><strong>Windows:</strong> open Color Management, choose the display, add the file and set it as the default.<span class="vc"> Then tick <em>Use Windows display calibration</em> on the Advanced tab, or the video card curves won't load. A calibration loader such as DisplayCAL's also works.</span></li>
           <li><strong>macOS:</strong> copy it to <span class="mono">~/Library/ColorSync/Profiles</span> and pick it in Displays settings.<span class="vc"> The video card curves load automatically.</span></li>
@@ -193,7 +213,7 @@ footer a { color: inherit; }
     </div>
     <p class="status"><a class="btn" href="#" id="toMaker">Make a marker for another profile</a></p>
   </section>
-  <section id="decodeError" class="notice" hidden></section>
+  <section id="decodeError" class="notice" role="alert" hidden></section>
 
   <!-- ===== maker view ===== -->
   <section id="makerView">
@@ -210,13 +230,13 @@ footer a { color: inherit; }
 
         <div class="field">
           <label class="label" for="note">Note <span id="noteCount" style="float:right;letter-spacing:0"></span></label>
-          <input type="text" id="note" placeholder="Brightness 35 · Contrast 75 · Custom">
-          <small>Printed under the date. Record the display's own settings; the profile is only right at those settings.</small>
+          <input type="text" id="note" aria-describedby="noteHint" placeholder="Brightness 35 · Contrast 75 · Custom">
+          <small id="noteHint">Printed under the date. Record the display's own settings; the profile is only right at those settings.</small>
         </div>
         <div class="field">
           <label class="label" for="desc">Profile name</label>
-          <input type="text" id="desc" maxlength="60">
-          <small>The name your system shows when you pick the profile. It's carried in the link, not printed.</small>
+          <input type="text" id="desc" maxlength="60" aria-describedby="descHint">
+          <small id="descHint">The name your system shows when you pick the profile. It's carried in the link, not printed.</small>
         </div>
         <div class="row2">
           <div class="field">
@@ -232,28 +252,28 @@ footer a { color: inherit; }
         <details class="more">
           <summary>Encoding and link</summary>
           <div>
-            <fieldset>
+            <fieldset aria-describedby="samplesHint">
               <legend class="label">Curve detail</legend>
               <div class="seg" role="radiogroup">
                 <label><input type="radio" name="samples" value="17"><span>17 pts</span></label>
                 <label><input type="radio" name="samples" value="33" checked><span>33 pts</span></label>
                 <label><input type="radio" name="samples" value="65"><span>65 pts</span></label>
               </div>
-              <small class="status">Measured curves are resampled to this many points and rebuilt smoothly. More points means a denser code.</small>
+              <small class="status" id="samplesHint">Measured curves are resampled to this many points and rebuilt smoothly. More points means a denser code.</small>
             </fieldset>
-            <fieldset>
+            <fieldset aria-describedby="eccHint">
               <legend class="label">Error correction</legend>
-              <div class="seg">
+              <div class="seg" role="radiogroup">
                 <label><input type="radio" name="ecc" value="M"><span>M 15%</span></label>
                 <label><input type="radio" name="ecc" value="Q" checked><span>Q 25%</span></label>
                 <label><input type="radio" name="ecc" value="H"><span>H 30%</span></label>
               </div>
-              <small class="status">Higher levels survive more scuffing but make the code denser.</small>
+              <small class="status" id="eccHint">Higher levels survive more scuffing but make the code denser.</small>
             </fieldset>
             <div class="field">
               <label class="label" for="base">Decoder address</label>
-              <input type="url" id="base" placeholder="https://iccqr.github.io/">
-              <small>Where this page is hosted. Every marker points here, so pick an address you'll keep.</small>
+              <input type="url" id="base" aria-describedby="baseHint" placeholder="https://iccqr.github.io/">
+              <small id="baseHint">Where this page is hosted. Every marker points here, so pick an address you'll keep.</small>
             </div>
           </div>
         </details>
@@ -294,6 +314,16 @@ footer a { color: inherit; }
       <div class="spec-wrap"><table class="spec" id="spec"></table></div>
     </div>
   </section>
+  </main>
+
+  <dialog class="scan-dialog" id="scanDialog" aria-label="Scan calibration marker">
+    <div class="scan-head">
+      <h2>Scan a calibration marker</h2>
+      <button type="button" class="tool-btn" id="scanClose">Close</button>
+    </div>
+    <video id="scanVideo" autoplay playsinline muted></video>
+    <p class="status" id="scanStatus" role="status" style="margin:10px 0 0">Point the camera at a calibration marker.</p>
+  </dialog>
 
   <footer>Matrix/shaper profiles only: primaries, white point, black point, adaptation matrix, luminance, tone curves and video card (vcgt) curves. Everything runs in your browser; the link's data sits after the <span class="mono">#</span>, which browsers never send to the server. Markers are made and read by <a href="https://github.com/iccqr/iccqr">iccqr</a>, which also works from the command line; QR encoder by Kazuhiko Arase (MIT). Text stays put while fonts load thanks to <a href="https://github.com/Y2Z/invisible-ink">Invisible Ink</a>.</footer>
 </div>
