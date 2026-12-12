@@ -73,10 +73,10 @@ header { display: grid; gap: 4px; }
 .field small { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--field); }
-.seg label { position: relative; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--field); }
+.seg label { position: relative; flex: 1; }
 .seg input { position: absolute; opacity: 0; }
-.seg span { display: block; padding: 6px 12px; font: 500 0.85rem/1.2 var(--font-mono); cursor: pointer; color: var(--muted); border-left: 1px solid var(--line); }
+.seg span { display: block; padding: 6px 10px; text-align: center; font: 500 0.85rem/1.2 var(--font-mono); cursor: pointer; color: var(--muted); border-left: 1px solid var(--line); }
 .seg label:first-child span { border-left: 0; }
 .seg input:checked + span { background: var(--ink); color: var(--surface); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -92,9 +92,14 @@ details.more > div { display: grid; gap: 14px; }
 .paper .marker { width: min(100%, 340px); filter: drop-shadow(0 2px 3px rgba(0,0,0,.18)) drop-shadow(0 10px 22px rgba(0,0,0,.12)); }
 .paper .marker svg { display: block; width: 100%; height: auto; }
 .paper .err { max-width: 40ch; text-align: center; color: var(--ink); background: var(--surface); padding: 16px; border-radius: var(--r); border: 1px solid var(--line); }
-.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--line); }
+.readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .readout div { padding: 12px 16px; display: grid; gap: 4px; border-right: 1px solid var(--line); min-width: 0; }
 .readout div:last-child { border-right: 0; }
+@media (max-width: 560px) {
+  .readout { grid-template-columns: minmax(0, 1fr); }
+  .readout div { border-right: 0; }
+  .readout div + div { border-top: 1px solid var(--line); }
+}
 .readout b { font: 600 1rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .readout em { font-style: normal; color: var(--muted); font-size: 0.8rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; border-top: 1px solid var(--line); align-items: center; }
@@ -107,7 +112,15 @@ button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); out
 .status { font-size: 0.85rem; color: var(--muted); }
 .linkbox { width: 100%; font: 0.78rem/1.4 var(--font-mono); color: var(--muted); background: var(--field); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; resize: none; overflow-wrap: anywhere; }
 
-.details { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 960px) {
+  .details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .details > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .details { grid-template-columns: minmax(0, 1fr); }
+  .details > :last-child { grid-column: auto; }
+}
 .plot svg { width: 100%; height: auto; display: block; }
 .plot .axis { stroke: var(--line); stroke-width: 1; }
 .plot text { fill: var(--muted); font: 10px var(--font-mono); }
@@ -121,8 +134,8 @@ table.spec tr + tr > * { border-top: 1px solid var(--line); }
 
 /* decode view */
 .found { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: end; }
-@media (max-width: 640px) { .found { grid-template-columns: minmax(0, 1fr); } }
-.found .date { font: 800 clamp(2.4rem, 9vw, 4.6rem)/0.95 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .found { grid-template-columns: minmax(0, 1fr); } }
+.found .date { font: 800 clamp(2.4rem, 9vw, 4.6rem)/0.95 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .found .who { font-size: 1.05rem; margin-top: 10px; }
 .found .who span { color: var(--muted); }
 .found .acts { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -134,6 +147,15 @@ table.spec tr + tr > * { border-top: 1px solid var(--line); }
 footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--line); padding-top: 16px; }
 footer a { color: inherit; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media print {
+  @page { margin: 10mm; }
+  body { background: #fff !important; padding: 0 !important; }
+  .wrap { max-width: none; padding: 0; display: block; }
+  header, #decodeView, #decodeError, #hostNote, #form, .readout, .actions, #details, footer { display: none !important; }
+  #makerView, .bench, .sheet, .paper { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; min-height: 0 !important; overflow: visible !important; }
+  .paper .marker { width: auto !important; filter: none !important; }
+  .paper .marker svg { width: auto !important; height: auto !important; }
+}
 </style>
 </head>
 <body>
@@ -246,6 +268,7 @@ footer a { color: inherit; }
         </div>
         <div class="actions">
           <button class="primary" type="button" id="dlSvg">Download SVG</button>
+          <button type="button" id="printMarker">Print</button>
           <button type="button" id="copyLink">Copy link</button>
           <a class="btn" id="openLink" target="_blank" rel="noopener">Test the link</a>
           <span class="status" id="mStatus" role="status"></span>

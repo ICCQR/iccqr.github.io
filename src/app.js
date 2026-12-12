@@ -90,6 +90,7 @@
   };
   const setActionsEnabled = on => {
     $('dlSvg').disabled = !on;
+    $('printMarker').disabled = !on;
     $('copyLink').disabled = !on;
   };
   const noteCount = () => {
@@ -186,6 +187,7 @@
     });
     noteCount();
     $('dlSvg').addEventListener('click', () => { if (M.svg) saveFile(M.svg, M.fileName, 'image/svg+xml'); });
+    $('printMarker').addEventListener('click', () => { if (M.svg) window.print(); });
     $('copyLink').addEventListener('click', () => { if (M.url) copy(M.url, $('mStatus')); });
   }
 
