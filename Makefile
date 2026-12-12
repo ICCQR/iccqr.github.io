@@ -22,9 +22,9 @@ help: ## Show this helpful message
 	done
 .PHONY: help
 
-tunnel: create-image ## Establish tunnel into container
+shell: create-image ## Establish tunnel into container
 	@$(DOCKER) run -it -v $(CWD):/src/$(DOCKER_IMAGE_TAG) --rm $(DOCKER_IMAGE_TAG) /bin/sh
-.PHONY: tunnel
+.PHONY: shell
 
 TEST: ## Run tests
 	@npm run test

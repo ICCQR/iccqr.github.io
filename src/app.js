@@ -76,22 +76,43 @@
   }
 
   const NOTE_MAX = ICCQR.NOTE_MAX;
+  const DEFAULT_TITLE = document.title;
+  const DEFAULT_LEDE = $('lede').innerHTML;
 
   // ---------- maker ----------
   const M = { p: null, buf: null, name: '', example: true, svg: '', url: '', fileName: '' };
   const val = name => document.querySelector(`input[name=${name}]:checked`).value;
+  const setFileMsg = (msg, warn) => {
+    const el = $('fileMsg');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+    el.className = warn ? 'notice' : 'status';
+  };
+  const setActionsEnabled = on => {
+    $('dlSvg').disabled = !on;
+    $('copyLink').disabled = !on;
+  };
+  const noteCount = () => {
+    const n = [...$('note').value].length;
+    $('noteCount').textContent = `${n} / ${NOTE_MAX}`;
+    $('note').setAttribute('aria-invalid', String(n > NOTE_MAX));
+  };
 
-  function loadProfile(buf, name, example) {
+  function loadProfile(buf, name, example, fallbackDate) {
     let p;
     try { p = ICCQR.parseICC(buf); }
-    catch (e) { $('fileMsg').textContent = e.message; return false; }
+    catch (e) { setFileMsg(e.message, true); return false; }
     Object.assign(M, { p, buf, name, example });
     $('fileName').innerHTML = example ? 'Example profile <span class="tag">not yours</span>' : esc(name);
-    $('fileMsg').textContent = p.hasLUT ? 'This profile also has LUT tables. The marker carries its matrix/shaper part, which is what most systems use for a display.' : '';
+    const notes = [];
+    if (p.hasLUT) notes.push('This profile also has LUT tables. The marker carries its matrix/shaper part, which is what most systems use for a display.');
+    if (p.hasHDR) notes.push('This profile also has HDR/color-management tags (cicp/MHC2) that a marker doesn\u2019t carry.');
+    setFileMsg(notes.join(' '), notes.length > 0);
     $('desc').value = p.desc || '';
     if (example) $('note').value = 'Brightness 35 · Contrast 75 · Custom';
     else $('note').value = '';
-    $('date').value = p.date ? dateText(p.date) : new Date().toISOString().slice(0, 10);
+    noteCount();
+    $('date').value = p.date ? dateText(p.date) : (fallbackDate || new Date().toISOString().slice(0, 10));
     render();
     return true;
   }
@@ -101,6 +122,11 @@
   async function render() {
     if (!M.p) return;
     const my = ++seq;
+    const rawMm = $('mm').value.trim();
+    const mm = rawMm === '' ? 0.5 : Number(rawMm);
+    const badMm = !(Number.isFinite(mm) && mm >= 0.3 && mm <= 2);
+    $('mm').setAttribute('aria-invalid', String(badMm));
+    if (badMm) { showErr('Choose a module size between 0.3 and 2 mm.'); return; }
     let m;
     try {
       m = await ICCQR.makeMarker(M.p, {
@@ -109,15 +135,16 @@
         date: $('date').value, // empty: the profile's own date
         samples: +val('samples'),
         ecc: val('ecc'),
-        moduleMm: Math.min(2, Math.max(0.3, +$('mm').value || 0.5)),
+        moduleMm: mm,
         base: $('base').value.trim() || here || ICCQR.DEFAULT_BASE,
       });
     } catch (e) { if (my === seq) showErr(e.message); return; }
     if (my !== seq) return;
     Object.assign(M, { url: m.url, svg: m.svg, fileName: m.fileName });
+    setActionsEnabled(true);
     $('marker').innerHTML = m.svg;
     $('rSize').textContent = `${m.size.widthMm.toFixed(0)} × ${m.size.heightMm.toFixed(0)} mm`;
-    $('rMod').textContent = `version ${m.qr.version}, ${m.qr.modules}×${m.qr.modules} modules at ${Math.min(2, Math.max(0.3, +$('mm').value || 0.5))} mm`;
+    $('rMod').textContent = `version ${m.qr.version}, ${m.qr.modules}×${m.qr.modules} modules at ${mm} mm`;
     $('rData').textContent = `${m.dataBytes} bytes`;
     $('rDataSub').textContent = `${m.payload.length} characters, level ${m.qr.ecc}`;
     $('rAcc').textContent = m.match < 0.0005 ? 'exact' : `${m.match.toFixed(2)} step${m.match >= 1.995 ? 's' : ''}`;
@@ -128,6 +155,7 @@
   function showErr(msg) {
     $('marker').innerHTML = `<div class="err">${esc(msg)}</div>`;
     M.svg = ''; M.url = '';
+    setActionsEnabled(false);
     ['rSize', 'rData', 'rAcc'].forEach(id => $(id).textContent = '–');
     $('rMod').textContent = $('rDataSub').textContent = '';
     $('openLink').removeAttribute('href');
@@ -141,7 +169,11 @@
     loadProfile(ex.buffer, 'example.icc', true);
 
     const file = $('file'), drop = $('drop');
-    const take = f => { if (!f) return; f.arrayBuffer().then(b => { if (loadProfile(b, f.name, false) && !M.p.date) $('date').value = new Date(f.lastModified).toISOString().slice(0, 10); }); };
+    const take = f => {
+      if (!f) return;
+      const fallbackDate = Number.isFinite(f.lastModified) ? new Date(f.lastModified).toISOString().slice(0, 10) : '';
+      f.arrayBuffer().then(b => loadProfile(b, f.name, false, fallbackDate));
+    };
     file.addEventListener('change', () => { take(file.files[0]); file.value = ''; });
     ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
@@ -152,8 +184,6 @@
       if (e.target.id === 'note') noteCount();
       soon();
     });
-    const noteCount = () => { $('noteCount').textContent = `${$('note').value.length} / ${NOTE_MAX}`; };
-    $('note').maxLength = NOTE_MAX;
     noteCount();
     $('dlSvg').addEventListener('click', () => { if (M.svg) saveFile(M.svg, M.fileName, 'image/svg+xml'); });
     $('copyLink').addEventListener('click', () => { if (M.url) copy(M.url, $('mStatus')); });
@@ -183,13 +213,23 @@
   }
 
   async function boot() {
-    const h = decodeURIComponent(location.hash.slice(1));
+    const rawHash = location.hash.slice(1);
     $('decodeError').hidden = true;
-    if (h && /^[A-Za-z2-7]{8,}$/.test(h) && await initDecoder(h)) return;
+    if (rawHash) {
+      let h;
+      try { h = decodeURIComponent(rawHash); }
+      catch (e) {
+        $('decodeError').hidden = false;
+        $('decodeError').textContent = 'This isn\u2019t an ICCQR marker link. It should look like https://iccqr.github.io/#NCFO\u2026';
+      }
+      if (h !== undefined && await initDecoder(h)) return;
+    }
+    document.title = DEFAULT_TITLE;
+    $('lede').innerHTML = DEFAULT_LEDE;
     $('decodeView').hidden = true; $('makerView').hidden = false;
     if (!M.p) initMaker(); else render();
   }
-  $('toMaker').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); document.title = 'ICCQR Calibration Markers'; $('lede').textContent = 'Drop in your display’s ICC profile to get a printable QR calibration marker.'; boot(); });
+  $('toMaker').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); boot(); });
   window.addEventListener('hashchange', boot);
   boot();
 })();
